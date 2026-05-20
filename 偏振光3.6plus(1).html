@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>偏振光动态仿真 - 大学物理光学</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { 
+    overflow: hidden; 
+    background: #0a0e14; 
+    font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    color: #c8d0dc;
+  }
+  #canvas-container { width: 100vw; height: 100vh; }
+  canvas { display: block; }
+
+  /* 顶部信息栏 */
+  #info-bar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    background: linear-gradient(180deg, rgba(10,14,20,0.95) 0%, rgba(10,14,20,0.7) 100%);
+    border-bottom: 1px solid rgba(100,140,200,0.15);
+    padding: 10px 24px;
+    display: flex; align-items: center; justify-content: space-between;
+    backdrop-filter: blur(10px);
+  }
+  #info-bar h1 {
+    font-size: 16px; font-weight: 500; letter-spacing: 2px;
+    color: #8fa4c4;
+  }
+  #formula-display {
+    font-size: 15px; color: #a0b8d8; font-family: 'Cambria Math', 'Times New Roman', serif;
+    background: rgba(30,40,60,0.6); padding: 6px 16px; border-radius: 6px;
+    border: 1px solid rgba(100,140,200,0.2);
+  }
+  #formula-display .highlight { color: #e8a040; font-weight: 600; }
+  #formula-display .val { color: #50c878; font-weight: 700; font-size: 16px; }
+
+  /* 左侧面板 */
+  #control-panel {
+    position: fixed; top: 70px; left: 16px; z-index: 100;
+    background: rgba(14,18,28,0.92); border: 1px solid rgba(100,140,200,0.15);
+    border-radius: 10px; padding: 18px 20px; width: 280px;
+    backdrop-filter: blur(10px);
+  }
+  #control-panel h3 {
+    font-size: 13px; color: #6880a8; letter-spacing: 1px;
+    margin-bottom: 14px; text-transform: uppercase;
+    border-bottom: 1px solid rgba(100,140,200,0.1);
+    padding-bottom: 8px;
+  }
+  .control-group { margin-bottom: 16px; }
+  .control-group label {
+    display: block; font-size: 12px; color: #7a8fa8;
+    margin-bottom: 6px;
+  }
+  .control-group .value {
+    float: right; color: #50c878; font-weight: 600; font-size: 13px;
+  }
+  input[type="range"] {
+    -webkit-appearance: none; width: 100%; height: 6px;
+    background: rgba(60,80,120,0.4); border-radius: 3px; outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px;
+    background: #4a7ab5; border-radius: 50%; cursor: pointer;
+    box-shadow: 0 0 8px rgba(74,122,181,0.5);
+  }
+  .btn-row { display: flex; gap: 8px; margin-top: 16px; }
+  .btn {
+    flex: 1; padding: 8px 12px; border: 1px solid rgba(100,140,200,0.25);
+    background: rgba(30,40,60,0.6); color: #8fa4c4;
+    border-radius: 6px; cursor: pointer; font-size: 12px;
+    transition: all 0.2s; font-family: inherit;
+  }
+  .btn:hover { background: rgba(50,70,110,0.6); color: #b0c8e8; }
+  .btn.active { background: rgba(74,122,181,0.3); color: #8fb8e8; border-color: rgba(74,122,181,0.5); }
+
+  /* 强度指示 */
+  #intensity-panel {
+    position: fixed; top: 70px; right: 16px; z-index: 100;
+    background: rgba(14,18,28,0.92); border: 1px solid rgba(100,140,200,0.15);
+    border-radius: 10px; padding: 18px 20px; width: 240px;
+    backdrop-filter: blur(10px);
+  }
+  #intensity-panel h3 {
+    font-size: 13px; color: #6880a8; letter-spacing: 1px;
+    margin-bottom: 14px; text-transform: uppercase;
+    border-bottom: 1px solid rgba(100,140,200,0.1);
+    padding-bottom: 8px;
+  }
+  .meter {
+    margin-bottom: 12px;
+  }
+  .meter-label {
+    font-size: 11px; color: #6a7a90; margin-bottom: 4px;
+    display: flex; justify-content: space-between;
+  }
+  .meter-bar {
+    height: 8px; background: rgba(30,40,60,0.8); border-radius: 4px;
+    overflow: hidden; border: 1px solid rgba(100,140,200,0.1);
+  }
+  .meter-fill {
+    height: 100%; border-radius: 4px; transition: width 0.3s ease;
+  }
+  .meter-fill.natural { background: linear-gradient(90deg, #4a6a8a, #6a8aaa); }
+  .meter-fill.polarized { background: linear-gradient(90deg, #3a8a5a, #50c878); }
+  .meter-fill.analyzed { background: linear-gradient(90deg, #8a6a3a, #e8a040); }
+
+  /* 图例 */
+  #legend {
+    position: fixed; bottom: 16px; left: 16px; z-index: 100;
+    background: rgba(14,18,28,0.88); border: 1px solid rgba(100,140,200,0.12);
+    border-radius: 8px; padding: 12px 16px;
+    font-size: 11px; backdrop-filter: blur(8px);
+  }
+  #legend div { margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }
+  #legend .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+  /* 底部状态栏 */
+  #status-bar {
+    position: fixed; bottom: 16px; right: 16px; z-index: 100;
+    font-size: 11px; color: #4a5a70;
+    background: rgba(14,18,28,0.7); padding: 6px 12px; border-radius: 6px;
+  }
+
+  /* 3D场景标注 */
+  .label-3d {
+    color: #8fa4c4 !important;
+    font-size: 12px !important;
+    font-family: 'Microsoft YaHei', sans-serif !important;
+    text-shadow: 0 0 8px rgba(100,140,200,0.3) !important;
+    pointer-events: none !important;
+    background: rgba(10,14,20,0.7) !important;
+    padding: 3px 8px !important;
+    border-radius: 4px !important;
+    border: 1px solid rgba(100,140,200,0.15) !important;
+  }
+</style>
+</head>
+<body>
+
+<div id="info-bar">
+  <h1>⚡ 偏振光传播动态仿真 | 马吕斯定律验证</h1>
+  <div id="formula-display">
+    马吕斯定律：<span class="highlight">I = I₀ cos²θ</span> &nbsp;|&nbsp;
+    I₀ = <span class="val" id="disp-i0">1.000</span> &nbsp;→&nbsp;
+    I = <span class="val" id="disp-i">1.000</span> &nbsp;|&nbsp;
+    θ = <span class="val" id="disp-theta">0°</span>
+  </div>
+</div>
+
+<div id="control-panel">
+  <h3>🎛️ 实验参数控制</h3>
+  <div class="control-group">
+    <label>检偏器旋转角度 θ <span class="value" id="angle-val">0°</span></label>
+    <input type="range" id="angle-slider" min="0" max="360" value="0" step="1">
+  </div>
+  <div class="control-group">
+    <label>动画速度 <span class="value" id="speed-val">1.0x</span></label>
+    <input type="range" id="speed-slider" min="1" max="30" value="10" step="1">
+  </div>
+  <div class="control-group">
+    <label>入射光强 I₀ <span class="value" id="i0-val">1.00</span></label>
+    <input type="range" id="i0-slider" min="10" max="100" value="100" step="5">
+  </div>
+  <div class="btn-row">
+    <button class="btn active" id="btn-play">▶ 播放</button>
+    <button class="btn" id="btn-pause">⏸ 暂停</button>
+    <button class="btn" id="btn-reset">↺ 重置</button>
+  </div>
+  <div class="btn-row">
+    <button class="btn" id="btn-auto">⟳ 自动扫描</button>
+    <button class="btn" id="btn-view-top">俯视</button>
+  </div>
+</div>
+
+<div id="intensity-panel">
+  <h3>📊 光强监测</h3>
+  <div class="meter">
+    <div class="meter-label"><span>自然光入射</span><span id="m-nat">I₀</span></div>
+    <div class="meter-bar"><div class="meter-fill natural" id="m-nat-fill" style="width:100%"></div></div>
+  </div>
+  <div class="meter">
+    <div class="meter-label"><span>起偏器出射</span><span id="m-pol">I₀/2</span></div>
+    <div class="meter-bar"><div class="meter-fill polarized" id="m-pol-fill" style="width:50%"></div></div>
+  </div>
+  <div class="meter">
+    <div class="meter-label"><span>检偏器出射</span><span id="m-ana">I₀cos²θ/2</span></div>
+    <div class="meter-bar"><div class="meter-fill analyzed" id="m-ana-fill" style="width:50%"></div></div>
+  </div>
+</div>
+
+<div id="legend">
+  <div><div class="dot" style="background:#8ab4d8;"></div> 自然光（各向振动）</div>
+  <div><div class="dot" style="background:#50c878;"></div> 线偏振光（起偏器后）</div>
+  <div><div class="dot" style="background:#e8a040;"></div> 偏振光（检偏器后）</div>
+  <div><div class="dot" style="background:#c06080;"></div> 偏振片透光轴方向</div>
+</div>
+
+<div id="status-bar">鼠标左键旋转 · 右键平移 · 滚轮缩放</div>
+
+<div id="canvas-container"></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.163.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.163.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+// ========== 全局状态 ==========
+const state = {
+  angle: 0,
+  speed: 1.0,
+  i0: 1.0,
+  playing: true,
+  autoScan: false,
+  autoScanDir: 1,
+  time: 0
+};
+
+// ========== 场景初始化 ==========
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0e14);
+scene.fog = new THREE.FogExp2(0x0a0e14, 0.025);
+
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 200);
+camera.position.set(8, 6, 14);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+container.appendChild(renderer.domElement);
+
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.setSize(window.innerWidth, window.innerHeight);
+labelRenderer.domElement.style.position = 'absolute';
+labelRenderer.domElement.style.top = '0';
+labelRenderer.domElement.style.pointerEvents = 'none';
+container.appendChild(labelRenderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.target.set(2, 0, 0);
+controls.minDistance = 4;
+controls.maxDistance = 50;
+
+// ========== 灯光 ==========
+const ambientLight = new THREE.AmbientLight(0x303848, 0.6);
+scene.add(ambientLight);
+const dirLight = new THREE.DirectionalLight(0x8090b0, 0.8);
+dirLight.position.set(5, 10, 7);
+scene.add(dirLight);
+
+// ========== 网格与坐标轴 ==========
+const gridHelper = new THREE.GridHelper(40, 40, 0x1a2233, 0x111822);
+gridHelper.position.y = -2.5;
+scene.add(gridHelper);
+
+const axesHelper = new THREE.AxesHelper(3);
+axesHelper.position.set(-8, -2.5, -5);
+scene.add(axesHelper);
+
+// 坐标轴标签
+function makeAxisLabel(text, color, pos) {
+  const div = document.createElement('div');
+  div.className = 'label-3d';
+  div.textContent = text;
+  div.style.color = color;
+  div.style.borderColor = color + '40';
+  const obj = new CSS2DObject(div);
+  obj.position.copy(pos);
+  scene.add(obj);
+}
+makeAxisLabel('+X', '#ff6060', new THREE.Vector3(-4.8, -2.5, -5));
+makeAxisLabel('+Y', '#60ff60', new THREE.Vector3(-8, 0.8, -5));
+makeAxisLabel('+Z', '#6080ff', new THREE.Vector3(-8, -2.5, -1.8));
+
+// ========== 工具函数 ==========
+function makeLabel(text, position, fontSize = 12) {
+  const div = document.createElement('div');
+  div.className = 'label-3d';
+  div.textContent = text;
+  div.style.fontSize = fontSize + 'px';
+  const label = new CSS2DObject(div);
+  label.position.copy(position);
+  return label;
+}
+
+function createGlowMaterial(color, opacity) {
+  return new THREE.MeshBasicMaterial({
+    color: color,
+    transparent: true,
+    opacity: opacity,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+}
+
+function createWaveLine(points, color, opacity, lineWidth = 2) {
+  const geometry = new THREE.BufferGeometry().setFromPoints(points);
+  const material = new THREE.LineBasicMaterial({
+    color: color,
+    transparent: true,
+    opacity: opacity,
+    linewidth: lineWidth,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  return new THREE.Line(geometry, material);
+}
+
+// ========== 光源 ==========
+const lightSourceGroup = new THREE.Group();
+lightSourceGroup.position.set(-8, 0, 0);
+
+// 光源球体
+const sourceSphere = new THREE.Mesh(
+  new THREE.SphereGeometry(0.4, 16, 16),
+  new THREE.MeshBasicMaterial({ color: 0xaac8e8 })
+);
+lightSourceGroup.add(sourceSphere);
+
+// 光源发光
+const glowSphere = new THREE.Mesh(
+  new THREE.SphereGeometry(0.6, 16, 16),
+  createGlowMaterial(0x6090c0, 0.15)
+);
+lightSourceGroup.add(glowSphere);
+
+// 点光源
+const pointLight = new THREE.PointLight(0x80b0e0, 2, 20);
+lightSourceGroup.add(pointLight);
+
+scene.add(lightSourceGroup);
+scene.add(makeLabel('自然光源', new THREE.Vector3(-8, 1.2, 0), 13));
+
+// ========== 偏振片通用构造函数 ==========
+function createPolarizer(position, axisAngle, label, labelColor = 0xc06080) {
+  const group = new THREE.Group();
+  group.position.copy(position);
+
+  // 偏振片圆盘
+  const discGeom = new THREE.RingGeometry(1.2, 2.0, 48);
+  const discMat = new THREE.MeshPhysicalMaterial({
+    color: 0x1a2840,
+    metalness: 0.3,
+    roughness: 0.6,
+    transparent: true,
+    opacity: 0.5,
+    side: THREE.DoubleSide
+  });
+  const disc = new THREE.Mesh(discGeom, discMat);
+  group.add(disc);
+
+  // 外圈
+  const ringGeom = new THREE.TorusGeometry(2.0, 0.06, 8, 48);
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x3a5070 });
+  const ring = new THREE.Mesh(ringGeom, ringMat);
+  group.add(ring);
+
+  // 内圈
+  const innerRing = new THREE.Mesh(
+    new THREE.TorusGeometry(1.2, 0.04, 8, 48),
+    new THREE.MeshBasicMaterial({ color: 0x3a5070 })
+  );
+  group.add(innerRing);
+
+  // 透光轴标识线
+  const lineLen = 2.2;
+  const axisLineGeom = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(0, -lineLen, 0),
+    new THREE.Vector3(0, lineLen, 0)
+  ]);
+  const axisLine = new THREE.Line(axisLineGeom,
+    new THREE.LineBasicMaterial({ color: labelColor, linewidth: 3 })
+  );
+  group.add(axisLine);
+
+  // 双箭头
+  const arrowSize = 0.2;
+  for (const dir of [-1, 1]) {
+    const arrowGeom = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-arrowSize, dir * (lineLen - arrowSize), 0),
+      new THREE.Vector3(0, dir * lineLen, 0),
+      new THREE.Vector3(arrowSize, dir * (lineLen - arrowSize), 0)
+    ]);
+    const arrow = new THREE.Line(arrowGeom,
+      new THREE.LineBasicMaterial({ color: labelColor })
+    );
+    group.add(arrow);
+  }
+
+  // 刻度标记
+  for (let i = -4; i <= 4; i++) {
+    if (i === 0) continue;
+    const tickGeom = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-0.08, i * 0.35, 0),
+      new THREE.Vector3(0.08, i * 0.35, 0)
+    ]);
+    const tick = new THREE.Line(tickGeom,
+      new THREE.LineBasicMaterial({ color: 0x2a3a50 })
+    );
+    group.add(tick);
+  }
+
+  // 安装支架
+  const standGeom = new THREE.BoxGeometry(0.15, 3.5, 0.15);
+  const standMat = new THREE.MeshPhysicalMaterial({
+    color: 0x2a3548, metalness: 0.5, roughness: 0.4
+  });
+  const stand1 = new THREE.Mesh(standGeom, standMat);
+  stand1.position.set(0, -1.8, 1.0);
+  group.add(stand1);
+  const stand2 = stand1.clone();
+  stand2.position.z = -1.0;
+  group.add(stand2);
+
+  // 底座
+  const baseGeom = new THREE.BoxGeometry(0.6, 0.12, 2.2);
+  const base = new THREE.Mesh(baseGeom, standMat);
+  base.position.y = -3.5;
+  group.add(base);
+
+  group.rotation.z = axisAngle;
+  return group;
+}
+
+// ========== 起偏器 (固定，透光轴沿Y轴) ==========
+const polarizerPos = new THREE.Vector3(-3, 0, 0);
+const polarizer = createPolarizer(polarizerPos, 0, '起偏器 P₁');
+scene.add(polarizer);
+scene.add(makeLabel('起偏器 P₁', new THREE.Vector3(-3, 3.0, 0), 14));
+scene.add(makeLabel('透光轴: 竖直方向', new THREE.Vector3(-3, -3.5, 0), 11));
+
+// ========== 检偏器 (可旋转) ==========
+const analyzerPos = new THREE.Vector3(3, 0, 0);
+const analyzerGroup = new THREE.Group();
+analyzerGroup.position.copy(analyzerPos);
+
+const analyzer = createPolarizer(new THREE.Vector3(0, 0, 0), 0, '检偏器 P₂');
+analyzerGroup.add(analyzer);
+scene.add(analyzerGroup);
+scene.add(makeLabel('检偏器 P₂', new THREE.Vector3(3, 3.0, 0), 14));
+
+const angleLabel = makeLabel('θ = 0°', new THREE.Vector3(3, -3.8, 0), 13);
+angleLabel.element.style.color = '#e8a040';
+scene.add(angleLabel);
+
+// 检偏器角度指示弧线
+const arcPoints = [];
+const arcRadius = 2.5;
+for (let i = 0; i <= 30; i++) {
+  const a = (i / 30) * Math.PI * 0.5;
+  arcPoints.push(new THREE.Vector3(
+    Math.cos(a) * arcRadius - 3 + 6,
+    Math.sin(a) * arcRadius,
+    0
+  ));
+}
+
+// ========== 屏幕/探测器 ==========
+const screenPos = new THREE.Vector3(7.5, 0, 0);
+const screenGroup = new THREE.Group();
+screenGroup.position.copy(screenPos);
+
+const screenGeom = new THREE.BoxGeometry(0.08, 3.6, 3.6);
+const screenMat = new THREE.MeshPhysicalMaterial({
+  color: 0x0a0e14,
+  metalness: 0.1,
+  roughness: 0.9
+});
+const screen = new THREE.Mesh(screenGeom, screenMat);
+screenGroup.add(screen);
+
+// 屏幕边框
+const screenBorder = new THREE.Mesh(
+  new THREE.BoxGeometry(0.1, 3.7, 3.7),
+  new THREE.MeshBasicMaterial({ color: 0x2a3548, wireframe: true })
+);
+screenGroup.add(screenBorder);
+
+scene.add(screenGroup);
+scene.add(makeLabel('探测屏', new THREE.Vector3(7.5, 2.8, 0), 13));
+
+// 屏幕上的光斑
+const spotGeom = new THREE.CircleGeometry(0.8, 32);
+const spotMat = new THREE.MeshBasicMaterial({
+  color: 0xe8a040,
+  transparent: true,
+  opacity: 0.8,
+  blending: THREE.AdditiveBlending,
+  side: THREE.DoubleSide,
+  depthWrite: false
+});
+const spot = new THREE.Mesh(spotGeom, spotMat);
+spot.position.set(0.05, 0, 0);
+spot.rotation.y = Math.PI / 2;
+screenGroup.add(spot);
+
+const spotGlow = new THREE.Mesh(
+  new THREE.CircleGeometry(1.2, 32),
+  createGlowMaterial(0xe8a040, 0.1)
+);
+spotGlow.position.set(0.06, 0, 0);
+spotGlow.rotation.y = Math.PI / 2;
+screenGroup.add(spotGlow);
+
+// ========== 波形线段组 ==========
+const waveGroups = {
+  natural: [],      // 自然光区域
+  polarized: [],    // 起偏器后
+  analyzed: []      // 检偏器后
+};
+
+const WAVE_LENGTH = 4.5;
+const WAVE_SEGMENTS = 80;
+const WAVE_AMPLITUDE = 0.8;
+const WAVE_FREQUENCY = 2.5;
+
+function createNaturalLightWaves() {
+  const group = new THREE.Group();
+  const numWaves = 8;
+  for (let i = 0; i < numWaves; i++) {
+    const angle = (i / numWaves) * Math.PI;
+    const points = [];
+    for (let j = 0; j <= WAVE_SEGMENTS; j++) {
+      const z = -8 + (j / WAVE_SEGMENTS) * WAVE_LENGTH;
+      const phase = (j / WAVE_SEGMENTS) * WAVE_FREQUENCY * Math.PI * 2;
+      const amp = WAVE_AMPLITUDE * 0.5;
+      const x = Math.cos(angle) * amp * Math.sin(phase);
+      const y = Math.sin(angle) * amp * Math.sin(phase);
+      points.push(new THREE.Vector3(z, y, x));
+    }
+    const line = createWaveLine(points, 0x8ab4d8, 0.35);
+    group.add(line);
+  }
+  return group;
+}
+
+function createPolarizedWave(zStart, axisAngle, color, opacity, amplitude) {
+  const points = [];
+  const zEnd = zStart + WAVE_LENGTH;
+  for (let j = 0; j <= WAVE_SEGMENTS; j++) {
+    const z = zStart + (j / WAVE_SEGMENTS) * WAVE_LENGTH;
+    const phase = (j / WAVE_SEGMENTS) * WAVE_FREQUENCY * Math.PI * 2;
+    const amp = amplitude;
+    const eField = amp * Math.sin(phase);
+    const x = Math.sin(axisAngle) * eField;
+    const y = Math.cos(axisAngle) * eField;
+    points.push(new THREE.Vector3(z, y, x));
+  }
+  return createWaveLine(points, color, opacity, 2);
+}
+
+// 自然光区域
+const naturalWaveGroup = createNaturalLightWaves();
+scene.add(naturalWaveGroup);
+scene.add(makeLabel('非偏振自然光', new THREE.Vector3(-5.5, 2.0, 0), 12));
+
+// 起偏器后线偏振光
+const polarizedWave = createPolarizedWave(-2.5, 0, 0x50c878, 0.8, WAVE_AMPLITUDE);
+scene.add(polarizedWave);
+scene.add(makeLabel('线偏振光 (I₀/2)', new THREE.Vector3(0, 2.0, 0), 12));
+
+// 检偏器后线偏振光
+const analyzedWave = createPolarizedWave(3.5, 0, 0xe8a040, 0.8, WAVE_AMPLITUDE);
+scene.add(analyzedWave);
+scene.add(makeLabel('偏振光 (I₀cos²θ/2)', new THREE.Vector3(5.5, 2.0, 0), 12));
+
+// ========== 光路管道（光束主体） ==========
+function createBeamTube(zStart, zEnd, radius, color, opacity) {
+  const curve = new THREE.LineCurve3(
+    new THREE.Vector3(zStart, 0, 0),
+    new THREE.Vector3(zEnd, 0, 0)
+  );
+  const geom = new THREE.TubeGeometry(curve, 20, radius, 8, false);
+  const mat = new THREE.MeshBasicMaterial({
+    color: color,
+    transparent: true,
+    opacity: opacity,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  return new THREE.Mesh(geom, mat);
+}
+
+// 自然光光束
+const beam1 = createBeamTube(-7.8, -3.2, 0.12, 0x8ab4d8, 0.15);
+scene.add(beam1);
+
+// 起偏器后光束
+const beam2 = createBeamTube(-2.8, 2.8, 0.12, 0x50c878, 0.2);
+scene.add(beam2);
+
+// 检偏器后光束
+const beam3 = createBeamTube(3.2, 7.3, 0.12, 0xe8a040, 0.2);
+scene.add(beam3);
+
+// ========== 振动方向箭头 ==========
+function createVibrationArrow(position, direction, color, length) {
+  const arrow = new THREE.ArrowHelper(direction, position, length, color, 0.2, 0.1);
+  return arrow;
+}
+
+// 起偏器振动方向
+const vibArrow1 = createVibrationArrow(
+  new THREE.Vector3(-1, 0, 0),
+  new THREE.Vector3(0, 1, 0),
+  0x50c878, 1.5
+);
+scene.add(vibArrow1);
+
+// 检偏器振动方向
+const vibArrow2 = createVibrationArrow(
+  new THREE.Vector3(5, 0, 0),
+  new THREE.Vector3(0, 1, 0),
+  0xe8a040, 1.5
+);
+scene.add(vibArrow2);
+
+// ========== 偏振化方向标注面 ==========
+// 起偏器偏振面
+const planeGeom1 = new THREE.PlaneGeometry(0.02, 2.4);
+const planeMat1 = new THREE.MeshBasicMaterial({
+  color: 0x50c878,
+  transparent: true,
+  opacity: 0.06,
+  side: THREE.DoubleSide,
+  blending: THREE.AdditiveBlending
+});
+const plane1 = new THREE.Mesh(planeGeom1, planeMat1);
+plane1.position.set(-0.5, 0, 0);
+scene.add(plane1);
+
+// 检偏器偏振面
+const plane2 = new THREE.Mesh(planeGeom1.clone(), planeMat1.clone());
+plane2.material.color.set(0xe8a040);
+plane2.material.opacity = 0.06;
+plane2.position.set(5.5, 0, 0);
+scene.add(plane2);
+
+// ========== 传播方向箭头 ==========
+const propArrow = new THREE.ArrowHelper(
+  new THREE.Vector3(1, 0, 0),
+  new THREE.Vector3(-7.5, -1.5, 0),
+  2.0, 0x607090, 0.15, 0.08
+);
+scene.add(propArrow);
+scene.add(makeLabel('传播方向 →', new THREE.Vector3(-6.5, -2.0, 0), 11));
+
+// ========== 物理标注 ==========
+scene.add(makeLabel('E', new THREE.Vector3(-6, 1.5, 0.5), 14));
+scene.add(makeLabel('⊥ 传播方向', new THREE.Vector3(-6, 1.0, 0.5), 10));
+
+// ========== 马吕斯定律图示 ==========
+function updateMalusGraph() {
+  // 更新角度相关的可视化
+  const theta = state.angle * Math.PI / 180;
+  
+  // 检偏器旋转
+  analyzer.rotation.z = theta;
+  
+  // 检偏器振动方向
+  const dir2 = new THREE.Vector3(
+    Math.sin(theta),
+    Math.cos(theta),
+    0
+  );
+  vibArrow2.setDirection(dir2.normalize());
+  
+  // 检偏器偏振面
+  plane2.rotation.z = theta;
+  plane2.position.set(
+    5.5,
+    0,
+    0
+  );
+  // 偏振面应该垂直于透光轴
+  plane2.rotation.z = theta;
+  plane2.rotation.y = Math.PI / 2;
+}
+
+// ========== UI控制 ==========
+const angleSlider = document.getElementById('angle-slider');
+const speedSlider = document.getElementById('speed-slider');
+const i0Slider = document.getElementById('i0-slider');
+const btnPlay = document.getElementById('btn-play');
+const btnPause = document.getElementById('btn-pause');
+const btnReset = document.getElementById('btn-reset');
+const btnAuto = document.getElementById('btn-auto');
+const btnViewTop = document.getElementById('btn-view-top');
+
+angleSlider.addEventListener('input', (e) => {
+  state.angle = parseFloat(e.target.value);
+  state.autoScan = false;
+  btnAuto.classList.remove('active');
+  updateAll();
+});
+
+speedSlider.addEventListener('input', (e) => {
+  state.speed = parseFloat(e.target.value) / 10;
+  document.getElementById('speed-val').textContent = state.speed.toFixed(1) + 'x';
+});
+
+i0Slider.addEventListener('input', (e) => {
+  state.i0 = parseFloat(e.target.value) / 100;
+  document.getElementById('i0-val').textContent = state.i0.toFixed(2);
+  updateAll();
+});
+
+btnPlay.addEventListener('click', () => {
+  state.playing = true;
+  btnPlay.classList.add('active');
+  btnPause.classList.remove('active');
+});
+
+btnPause.addEventListener('click', () => {
+  state.playing = false;
+  btnPause.classList.add('active');
+  btnPlay.classList.remove('active');
+});
+
+btnReset.addEventListener('click', () => {
+  state.angle = 0;
+  state.speed = 1.0;
+  state.i0 = 1.0;
+  state.autoScan = false;
+  angleSlider.value = 0;
+  speedSlider.value = 10;
+  i0Slider.value = 100;
+  document.getElementById('speed-val').textContent = '1.0x';
+  document.getElementById('i0-val').textContent = '1.00';
+  btnAuto.classList.remove('active');
+  updateAll();
+});
+
+btnAuto.addEventListener('click', () => {
+  state.autoScan = !state.autoScan;
+  btnAuto.classList.toggle('active');
+});
+
+btnViewTop.addEventListener('click', () => {
+  camera.position.set(0, 20, 0.01);
+  controls.target.set(2, 0, 0);
+  controls.update();
+});
+
+function updateAll() {
+  const theta = state.angle * Math.PI / 180;
+  const cosTheta = Math.cos(theta);
+  const intensity = state.i0 * cosTheta * cosTheta * 0.5; // I = I₀cos²θ/2 (自然光过起偏器后为I₀/2)
+  const polarizedIntensity = state.i0 * 0.5;
+  
+  // 更新公式显示
+  document.getElementById('disp-i0').textContent = state.i0.toFixed(3);
+  document.getElementById('disp-i').textContent = intensity.toFixed(3);
+  document.getElementById('disp-theta').textContent = state.angle + '°';
+  
+  // 更新角度显示
+  document.getElementById('angle-val').textContent = state.angle + '°';
+  
+  // 更新光强监测
+  document.getElementById('m-nat').textContent = 'I₀ = ' + state.i0.toFixed(2);
+  document.getElementById('m-nat-fill').style.width = (state.i0 * 100) + '%';
+  
+  document.getElementById('m-pol').textContent = 'I₀/2 = ' + polarizedIntensity.toFixed(2);
+  document.getElementById('m-pol-fill').style.width = (polarizedIntensity * 100) + '%';
+  
+  document.getElementById('m-ana').textContent = 'I = ' + intensity.toFixed(2);
+  document.getElementById('m-ana-fill').style.width = (intensity * 100) + '%';
+  
+  // 更新角度标签
+  angleLabel.element.textContent = 'θ = ' + state.angle + '°';
+  
+  // 更新检偏器旋转
+  analyzer.rotation.z = theta;
+  
+  // 更新检偏器振动方向箭头
+  const dir = new THREE.Vector3(Math.sin(theta), Math.cos(theta), 0);
+  vibArrow2.setDirection(dir.normalize());
+  
+  // 更新检偏器振动方向长度（代表振幅）
+  const amp = WAVE_AMPLITUDE * Math.abs(cosTheta);
+  vibArrow2.setLength(Math.max(amp * 1.5, 0.15), 0.2, 0.1);
+  
+  // 更新检偏器偏振面
+  plane2.rotation.z = theta;
+  plane2.rotation.y = Math.PI / 2;
+  plane2.material.opacity = 0.06 * Math.abs(cosTheta) + 0.02;
+  
+  // 更新波形
+  updateWaves(cosTheta, amp);
+  
+  // 更新光束亮度
+  beam3.material.opacity = 0.05 + intensity * 0.35;
+  beam3.material.color.set(0xe8a040);
+  
+  // 更新光斑
+  spot.material.opacity = 0.15 + intensity * 0.85;
+  spotGlow.material.opacity = 0.05 + intensity * 0.25;
+  spot.scale.setScalar(0.5 + intensity * 0.5);
+  
+  // 更新自然光波形透明度
+  const natOpacity = 0.2 + state.i0 * 0.3;
+  naturalWaveGroup.children.forEach(child => {
+    if (child.material) child.material.opacity = natOpacity;
+  });
+  beam1.material.opacity = 0.05 + state.i0 * 0.15;
+  
+  // 起偏器后光束
+  beam2.material.opacity = 0.05 + polarizedIntensity * 0.3;
+  
+  // 分析波形更新
+  if (analyzedWave.material) {
+    analyzedWave.material.opacity = 0.15 + intensity * 0.85;
+  }
+  polarizedWave.material.opacity = 0.2 + polarizedIntensity * 0.7;
+}
+
+function updateWaves(cosTheta, amp) {
+  const theta = state.angle * Math.PI / 180;
+  const t = state.time;
+  const waveSpeed = state.speed * 3.0;
+  
+  // 更新自然光波形
+  naturalWaveGroup.children.forEach((line, idx) => {
+    const angle = (idx / naturalWaveGroup.children.length) * Math.PI;
+    const positions = line.geometry.attributes.position;
+    if (!positions) return;
+    
+    for (let j = 0; j <= WAVE_SEGMENTS; j++) {
+      const z = -8 + (j / WAVE_SEGMENTS) * WAVE_LENGTH;
+      const phase = (j / WAVE_SEGMENTS) * WAVE_FREQUENCY * Math.PI * 2 - t * waveSpeed;
+      const wave = Math.sin(phase) * WAVE_AMPLITUDE * 0.5 * state.i0;
+      const x = Math.cos(angle) * wave;
+      const y = Math.sin(angle) * wave;
+      positions.setXYZ(j, z, y, x);
+    }
+    positions.needsUpdate = true;
+  });
+  
+  // 更新起偏器后波形
+  {
+    const positions = polarizedWave.geometry.attributes.position;
+    if (positions) {
+      for (let j = 0; j <= WAVE_SEGMENTS; j++) {
+        const z = -2.5 + (j / WAVE_SEGMENTS) * WAVE_LENGTH;
+        const phase = (j / WAVE_SEGMENTS) * WAVE_FREQUENCY * Math.PI * 2 - t * waveSpeed;
+        const eField = WAVE_AMPLITUDE * Math.sin(phase) * state.i0;
+        positions.setXYZ(j, z, eField, 0);
+      }
+      positions.needsUpdate = true;
+    }
+  }
+  
+  // 更新检偏器后波形
+  {
+    const positions = analyzedWave.geometry.attributes.position;
+    if (positions) {
+      for (let j = 0; j <= WAVE_SEGMENTS; j++) {
+        const z = 3.5 + (j / WAVE_SEGMENTS) * WAVE_LENGTH;
+        const phase = (j / WAVE_SEGMENTS) * WAVE_FREQUENCY * Math.PI * 2 - t * waveSpeed;
+        const eField = WAVE_AMPLITUDE * Math.sin(phase) * cosTheta * state.i0;
+        const x = Math.sin(theta) * eField;
+        const y = Math.cos(theta) * eField;
+        positions.setXYZ(j, z, y, x);
+      }
+      positions.needsUpdate = true;
+    }
+  }
+}
+
+// ========== 动画循环 ==========
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  
+  const delta = clock.getDelta();
+  
+  if (state.playing) {
+    state.time += delta;
+    
+    // 自动扫描
+    if (state.autoScan) {
+      state.angle += state.speed * 40 * delta * state.autoScanDir;
+      if (state.angle >= 360) { state.angle = 0; }
+      angleSlider.value = Math.round(state.angle);
+      updateAll();
+    }
+    
+    updateWaves(Math.cos(state.angle * Math.PI / 180), 
+      WAVE_AMPLITUDE * Math.abs(Math.cos(state.angle * Math.PI / 180)));
+  }
+  
+  // 光源呼吸效果
+  const breathe = 1 + 0.1 * Math.sin(state.time * 2);
+  sourceSphere.scale.setScalar(breathe);
+  glowSphere.scale.setScalar(breathe * 1.1);
+  
+  controls.update();
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+}
+
+// ========== 窗口自适应 ==========
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  labelRenderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ========== 初始化 ==========
+updateAll();
+animate();
+
+</script>
+</body>
+</html>
